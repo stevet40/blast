@@ -136,6 +136,45 @@ def sed_fit_component(transient_name: str) -> List[DataModelComponent]:
         )
     return components
 
+def pop_cosmos_component(transient_name: str) -> List[DataModelComponent]:
+    """
+    SED fit component which defines what is in the Blast science payload.
+
+    parameters:
+        transient_name (str): name of the transient.
+    returns:
+        component (List[DataModelComponent]): data model component to be added
+            to the Blast science payload.
+    """
+    components = []
+    aperture_type = "global"
+
+    components.append(
+        DataModelComponent(
+            prefix=f"{aperture_type}_aperture_pc_map_host_",
+            query={
+                "transient__name__exact": transient_name,
+                "aperture__type__exact": aperture_type,
+            },
+            model=models.PopCosmosMAPResult,
+            serializer=serializers.PopCosmosMAPResultSerializer,
+        )
+    )
+
+    components.append(
+        DataModelComponent(
+            prefix=f"{aperture_type}_aperture_pc_mcmc_host_",
+            query={
+                "transient__name__exact": transient_name,
+                "aperture__type__exact": aperture_type,
+            },
+            model=models.PopCosmosMCMCResult,
+            serializer=serializers.PopCosmosMCMCResultSerializer,
+        )
+    )
+
+    return components
+
 
 data_model_components = [
     transient_component,
@@ -143,4 +182,5 @@ data_model_components = [
     aperture_component,
     photometry_component,
     sed_fit_component,
+    pop_cosmos_component
 ]

@@ -87,6 +87,17 @@ class SEDFittingResultSerializer(serializers.ModelSerializer):
         exclude = ["log_tau_16", "log_tau_50", "log_tau_84", "posterior"]
 
 
+class PopCosmosMAPResultSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.PopCosmosMAPResult
+        depth = 1
+
+class PopCosmosMCMCResultSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = models.PopCosmosMCMCResult
+        depth = 1
+
+
 class CutoutSerializer(serializers.ModelSerializer):
     class Meta:
         model = models.Cutout
