@@ -408,6 +408,23 @@ def npz_model_file_path(instance):
     """
     return f"{instance.transient.name}/{instance.transient.name}_{instance.aperture.type}_modeldata.npz"
 
+def npz_map_file_path(instance):
+    """
+    Constructs a file path for a npz file
+    """
+    return f"{instance.transient.name}/{instance.transient.name}_global_pop_cosmos_MAP.npz"
+
+def npz_mcmc_file_path(instance):
+    """
+    Constructs a file path for a npz file
+    """
+    return f"{instance.transient.name}/{instance.transient.name}_global_pop_cosmos_MCMC.npz"
+
+def npz_summaries_file_path(instance):
+    """
+    Constructs a file path for a npz file
+    """
+    return f"{instance.transient.name}/{instance.transient.name}_global_pop_cosmos_summaries.npz"
 
 class Cutout(models.Model):
     """
@@ -619,6 +636,138 @@ class SEDFittingResult(models.Model):
         self.software_version = settings.APP_VERSION
         super(SEDFittingResult, self).save(*args, **kwargs)
 
+class PopCosmosSFHMAPResult(models.Model):
+
+    transient = models.ForeignKey(
+        Transient, on_delete=models.CASCADE, null=True, blank=True
+    )
+    aperture = models.ForeignKey(
+        Aperture, on_delete=models.CASCADE, null=True, blank=True
+    )
+
+    logsfr = models.FloatField(null=True, blank=True)
+    logsfr_tmin = models.FloatField(null=True, blank=True)
+    logsfr_tmax = models.FloatField(null=True, blank=True)
+
+    software_version = models.CharField(max_length=50, blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        self.software_version = settings.APP_VERSION
+        super(PopCosmosSFHMAPResult, self).save(*args, **kwargs)
+
+class PopCosmosMAPResult(models.Model):
+    """Model to store pop-cosmos MAP results"""
+
+    transient = models.ForeignKey(
+        Transient, on_delete=models.CASCADE, null=True, blank=True
+    )
+    aperture = models.ForeignKey(
+        Aperture, on_delete=models.CASCADE, null=True, blank=True
+    )
+
+    log_mass = models.FloatField(null=True, blank=True)
+    log_mass_remaining = models.FloatField(null=True, blank=True)
+    log_sfr = models.FloatField(null=True, blank=True)
+    log_ssfr = models.FloatField(null=True, blank=True)
+    age = models.FloatField(null=True, blank=True)
+    logzsol = models.FloatField(null=True, blank=True)
+    dust2 = models.FloatField(null=True, blank=True)
+    dust_index = models.FloatField(null=True, blank=True)
+    dust1_fraction = models.FloatField(null=True, blank=True)
+    log_fagn = models.FloatField(null=True, blank=True)
+    log_agn_tau = models.FloatField(null=True, blank=True)
+    gas_logz = models.FloatField(null=True, blank=True)
+    gas_logu = models.FloatField(null=True, blank=True)
+    redshift = models.FloatField(null=True, blank=True)
+    mass_surviving_ratio = models.FloatField(null=True, blank=True)
+
+    # non-parametric SFH
+    logsfh = models.ManyToManyField(PopCosmosSFHMAPResult, blank=True)
+
+    # MAP file
+    map_file = models.FileField(
+        upload_to=npz_map_file_path, null=True, blank=True
+    )
+
+    software_version = models.CharField(max_length=50, blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        self.software_version = settings.APP_VERSION
+        super(PopCosmosMAPResult, self).save(*args, **kwargs)
+
+class PopCosmosMCMCResult(models.Model):
+    """Model to store pop-cosmos MCMC results"""
+
+    transient = models.ForeignKey(
+        Transient, on_delete=models.CASCADE, null=True, blank=True
+    )
+    aperture = models.ForeignKey(
+        Aperture, on_delete=models.CASCADE, null=True, blank=True
+    )
+
+    # derived params
+    log_mass_16 = models.FloatField(null=True, blank=True)
+    log_mass_50 = models.FloatField(null=True, blank=True)
+    log_mass_84 = models.FloatField(null=True, blank=True)
+
+    log_mass_remaining_16 = models.FloatField(null=True, blank=True)
+    log_mass_remaining_50 = models.FloatField(null=True, blank=True)
+    log_mass_remaining_84 = models.FloatField(null=True, blank=True)
+
+    log_sfr_16 = models.FloatField(null=True, blank=True)
+    log_sfr_50 = models.FloatField(null=True, blank=True)
+    log_sfr_84 = models.FloatField(null=True, blank=True)
+
+    log_ssfr_16 = models.FloatField(null=True, blank=True)
+    log_ssfr_50 = models.FloatField(null=True, blank=True)
+    log_ssfr_84 = models.FloatField(null=True, blank=True)
+
+    age_16 = models.FloatField(null=True, blank=True)
+    age_50 = models.FloatField(null=True, blank=True)
+    age_84 = models.FloatField(null=True, blank=True)
+
+    # base params
+    logzsol_16 = models.FloatField(null=True, blank=True)
+    logzsol_50 = models.FloatField(null=True, blank=True)
+    logzsol_84 = models.FloatField(null=True, blank=True)
+    dust2_16 = models.FloatField(null=True, blank=True)
+    dust2_50 = models.FloatField(null=True, blank=True)
+    dust2_84 = models.FloatField(null=True, blank=True)
+    dust_index_16 = models.FloatField(null=True, blank=True)
+    dust_index_50 = models.FloatField(null=True, blank=True)
+    dust_index_84 = models.FloatField(null=True, blank=True)
+    dust1_fraction_16 = models.FloatField(null=True, blank=True)
+    dust1_fraction_50 = models.FloatField(null=True, blank=True)
+    dust1_fraction_84 = models.FloatField(null=True, blank=True)
+    log_fagn_16 = models.FloatField(null=True, blank=True)
+    log_fagn_50 = models.FloatField(null=True, blank=True)
+    log_fagn_84 = models.FloatField(null=True, blank=True)
+    log_agn_tau_16 = models.FloatField(null=True, blank=True)
+    log_agn_tau_50 = models.FloatField(null=True, blank=True)
+    log_agn_tau_84 = models.FloatField(null=True, blank=True)
+    gas_logz_16 = models.FloatField(null=True, blank=True)
+    gas_logz_50 = models.FloatField(null=True, blank=True)
+    gas_logz_84 = models.FloatField(null=True, blank=True)
+    gas_logu_16 = models.FloatField(null=True, blank=True)
+    gas_logu_50 = models.FloatField(null=True, blank=True)
+    gas_logu_84 = models.FloatField(null=True, blank=True)
+    redshift_16 = models.FloatField(null=True, blank=True)
+    redshift_50 = models.FloatField(null=True, blank=True)
+    redshift_84 = models.FloatField(null=True, blank=True)
+
+    # non-parametric SFH
+    logsfh = models.ManyToManyField(StarFormationHistoryResult, blank=True)
+
+    # MCMC files
+    chains_file = models.FileField(
+        upload_to=npz_mcmc_file_path, null=True, blank=True
+    )
+    
+    software_version = models.CharField(max_length=50, blank=True, null=True)
+
+    def save(self, *args, **kwargs):
+        self.software_version = settings.APP_VERSION
+        super(PopCosmosMCMCResult, self).save(*args, **kwargs)
 
 class TaskLock(models.Model):
     """

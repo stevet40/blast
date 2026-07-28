@@ -13,6 +13,8 @@ SBI_TRAINING_ROOT = os.environ.get("SBI_TRAINING_ROOT", "/data/sbi_training_sets
 PROST_OUTPUT_ROOT = os.environ.get("PROST_OUTPUT_ROOT", "/tmp/prost_output")
 SBIPP_ROOT = os.environ.get("SBIPP_ROOT", "/data/sbipp")
 SBIPP_PHOT_ROOT = os.environ.get("SBIPP_PHOT_ROOT", "/data/sbipp_phot")
+POP_COSMOS_ROOT = os.environ.get("POP_COSMOS_ROOT", "/data/pop_cosmos/trained_models")
+SPECULATOR_ROOT = os.environ.get("SPECULATOR_ROOT", "/data/speculator/trained_models")
 TRANSMISSION_CURVES_ROOT = os.environ.get("TRANSMISSION_CURVES_ROOT", "/data/transmission")
 TNS_STAGING_ROOT = os.environ.get("TNS_STAGING_ROOT", "/data/tns_staging")
 # Email address for support requests

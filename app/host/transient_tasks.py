@@ -57,12 +57,23 @@ from host.models import Aperture
 from host.models import AperturePhotometry
 from host.models import Cutout
 from host.models import SEDFittingResult
+from host.models import PopCosmosMAPResult
+from host.models import PopCosmosSFHMAPResult
+from host.models import PopCosmosMCMCResult
 from host.models import StarFormationHistoryResult
 from host.models import Transient
 from host.prospector import build_model
 from host.prospector import build_obs
 from host.prospector import fit_model
 from host.prospector import prospector_result_to_blast
+from host.pop_cosmos import init_obs
+from host.pop_cosmos import init_pop_cosmos
+from host.pop_cosmos import init_photulator
+from host.pop_cosmos import init_emlines
+from host.pop_cosmos import init_speculator
+from host.pop_cosmos import init_massulator
+from host.pop_cosmos import fit_pop_cosmos
+from host.pop_cosmos import pop_cosmos_result_to_blast
 from host.object_store import ObjectStore
 from host.base_tasks import TaskRunner
 from host.crop_images import crop_images
@@ -1151,6 +1162,190 @@ class GlobalHostSEDFitting(HostSEDFitting):
         )
 
         return status_message
+
+class PopCosmosSEDFitting(TransientTaskRunner):
+    """Task Runner to run host galaxy inference with pop-cosmos"""
+
+    def _prerequisites(self):
+        """
+        Need both the Cutout and Host match to be processed.
+        """
+        return GlobalHostSEDFitting_prerequisites
+
+    @property
+    def task_name(self):
+        """
+        Running pop-cosmos SED fit.
+        """
+        return "Global host SED inference using pop-cosmos"
+
+    def _failed_status_message(self):
+        """
+        Failed status if something goes wrong.
+        """
+        return "failed"
+
+    def _run_process(self, transient, mode="fast", save=True):
+        """Run the SED-fitting task"""
+        query = {
+            "transient__name__exact": f"{transient.name}",
+            "type__exact": "global",
+        }
+
+        aperture = Aperture.objects.filter(**query)
+        if len(aperture) == 0:
+            raise RuntimeError(f"no apertures found for transient {transient.name}")
+
+        # get the fluxes and errors in nMgy, correct for MW extinction, get filter names
+        filter_names, fluxes, flux_errs = init_obs(transient)
+
+        # load in the emulators and pop-cosmos prior
+        logger.info("initializing pop-cosmos")
+        model = init_pop_cosmos()
+        flux_emulators = init_photulator(filter_names)
+        emline_emulator = init_emlines(filter_names) 
+        sed_emulators = init_speculator()
+        mass_remaining_emulator, mass_theta_shift, mass_theta_scale = init_massulator()
+
+        if mode == "test":
+            # garbage results but tests everything
+            logger.warning("running in test mode")
+            fitting_settings = dict(
+                MAP=True, # if True, run MAP estimation
+                n_iter=10, # number of iterations to run MAP estimation
+                MCMC=True, # if True, run MCMC
+                n_walkers=32, # number of walkers per affine ensemble
+                n_steps=10 # number of steps to run MCMC for
+            )
+            n_burn = 5 # discard initial n_burn steps
+            n_thin = 1 # save every n_thin steps
+        elif mode == "fast":
+            # run MAP estimate only
+            logger.warning("running in fast mode (MAP estimate only)")
+            fitting_settings = dict(
+                MAP=True, # if True, run MAP estimation
+                n_iter=1000, # number of iterations to run MAP estimation
+                MCMC=False, # if True, run MCMC
+            )
+            n_burn = None
+            n_thin = None
+        elif mode == "slow":
+            # long MAP run + long MCMC for validation
+            logger.warning("running in slow mode (extra iterations for validation)")
+            fitting_settings = dict(
+                MAP=True, # if True, run MAP estimation
+                n_iter=2000, # number of iterations to run MAP estimation
+                MCMC=True, # if True, run MCMC
+                n_walkers=256, # number of walkers per affine ensemble
+                n_steps=2500 # number of steps to run MCMC for
+            )
+            n_burn = 1500 # discard initial n_burn steps
+            n_thin = 1 # save every n_thin steps
+        else:
+            # short MAP run + full MCMC
+            fitting_settings = dict(
+                MAP=True, # if True, run MAP estimation
+                n_iter=200, # number of iterations to run MAP estimation
+                MCMC=True, # if True, run MCMC
+                n_walkers=256, # number of walkers per affine ensemble
+                n_steps=1500 # number of steps to run MCMC for
+            )
+            n_burn = 1000 # discard initial n_burn steps
+            n_thin = 25 # save every n_thin steps
+        
+        logger.info("starting model fit")
+        theta_map, theta_chain = fit_pop_cosmos(
+            model, 
+            flux_emulators, 
+            emline_emulator, 
+            fluxes, 
+            flux_errs, 
+            transient.best_redshift,
+            **fitting_settings
+        )
+        logger.info("finished model fit")
+
+        (
+            pop_cosmos_map_results, 
+            pop_cosmos_map_sfh, 
+            pop_cosmos_map_photometry, 
+            pop_cosmos_map_sed,
+            pop_cosmos_mcmc_results, 
+            pop_cosmos_mcmc_sfh, 
+            pop_cosmos_mcmc_photometry, 
+            pop_cosmos_mcmc_sed 
+        ) = pop_cosmos_result_to_blast(
+            transient,
+            filter_names,
+            model,
+            theta_map, 
+            theta_chain,
+            sed_emulators,
+            flux_emulators,
+            emline_emulator,
+            mass_remaining_emulator,
+            mass_theta_shift,
+            mass_theta_scale,
+            n_burn=n_burn,
+            n_thin=n_thin
+        )
+        logger.info("finished post-processing")
+
+        # save or print the MAP estimates
+        if save is True and theta_map is not None:
+            pc = PopCosmosMAPResult.objects.filter(
+                transient=transient, aperture__type="global"
+            )
+            if len(pc):
+                pc.update(**pop_cosmos_map_results)
+                pc = pc[0]
+            else:
+                pc = PopCosmosMAPResult.objects.create(**pop_cosmos_map_results)
+            for sfh_r in pop_cosmos_map_sfh:
+                ps = pc.logsfh.filter(
+                    logsfr_tmin=sfh_r["logsfr_tmin"]
+                )
+                sfh_r["transient"] = transient
+                sfh_r["aperture"] = "global"
+
+                if len(ps):
+                    ps.update(**sfh_r)
+                else:
+                    ps = PopCosmosSFHMAPResult.objects.create(**sfh_r)
+                    pc.logsfh.add(ps)
+        elif theta_map is not None:
+            logger.info("printing MAP results")
+            logger.info(pop_cosmos_map_results)
+            logger.info(pop_cosmos_map_sfh)
+
+        # save or print the MCMC results
+        if save is True and theta_chain is not None:
+            pc = PopCosmosMCMCResult.objects.filter(
+                transient=transient, aperture__type="global"
+            )
+            if len(pc):
+                pc.update(**pop_cosmos_mcmc_results)
+                pc = pc[0]
+            else:
+                pc = PopCosmosMCMCResult.objects.create(**pop_cosmos_mcmc_results)
+            for sfh_r in pop_cosmos_mcmc_sfh:
+                ps = pc.logsfh.filter(
+                    logsfr_tmin=sfh_r["logsfr_tmin"]
+                )
+                sfh_r["transient"] = transient
+                sfh_r["aperture"] = "global"
+
+                if len(ps):
+                    ps.update(**sfh_r)
+                else:
+                    ps = StarFormationHistoryResult.objects.create(**sfh_r)
+                    pc.logsfh.add(ps)
+        elif theta_chain is not None:
+            logger.info("printing MAP results")
+            logger.info(pop_cosmos_mcmc_results)
+            logger.info(pop_cosmos_mcmc_sfh)
+
+        return "processed"
 
 
 class GenerateThumbnail(TransientTaskRunner):

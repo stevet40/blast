@@ -35,3 +35,5 @@ watchdog==6.0.0
 influxdb-client==1.50.0
 pandas==2.3.3
 ipython==9.14.0
+git+https://github.com/Cosmo-Pop/pop-cosmos.git
+git+https://github.com/justinalsing/affine.git@torch
