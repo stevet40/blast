@@ -1,6 +1,7 @@
 # Utils and wrappers for the pop-cosmos SED fitting code
 import numpy as np
 import os
+import time
 import pickle
 import torch
 import extinction
@@ -201,7 +202,7 @@ def fit_pop_cosmos(
         n_steps=1000 # number of steps to run MCMC for
     ):
     """
-    Run MCMC.
+    Run MAP estimate and/or MCMC.
     """
     f_obs = torch.from_numpy(fluxes_nMgy).to(torch.float32).to(device)
     f_err = torch.from_numpy(flux_errors_nMgy).to(torch.float32).to(device)
@@ -261,7 +262,8 @@ def fit_pop_cosmos(
     phi_guess = model.theta2phi(theta_guess)
 
     if MAP is True:
-        logger.info("starting MAP estimate")
+        start = time.time()
+        logger.info(f"starting MAP estimate [{n_iter} steps]")
         phi_map = torch.nn.Parameter(phi_guess)
 
         # Define a lambda function to optimize
@@ -277,14 +279,16 @@ def fit_pop_cosmos(
             
         phi_map = phi_map[0].detach()
         theta_map = model.phi2theta(phi_map).detach().cpu()
-        logger.info("finished MAP estimate")
+        end = time.time()
+        logger.info(f"finished MAP estimate in {end-start:.3f} s [{(end-start)/n_iter:.3f} s/step]")
     else:
         phi_map = phi_guess
         theta_map = None
         logger.info("skipped MAP estimate")
 
     if MCMC is True:
-        logger.info("starting MCMC")
+        start = time.time()
+        logger.info(f"starting MCMC [{n_steps} steps; 2x{n_walkers} walkers]")
         # two ensembles of walkers
         walkers1 = phi_map + torch.randn(n_walkers, 16)
         walkers2 = phi_map + torch.randn(n_walkers, 16)
@@ -294,7 +298,8 @@ def fit_pop_cosmos(
         with torch.no_grad():
             phi_chain = sample(log_prob_func, 16, n_walkers, n_steps, walkers1, walkers2, progress=False, save_lp=False)
             theta_chain = model.phi2theta(phi_chain).detach().cpu()
-        logger.info("finished MCMC")
+        end = time.time()
+        logger.info(f"finished MCMC in {end-start:.3f} s [{(end-start)/n_steps:.3f} s/step]")
     else:
         theta_chain = None
         logger.info("skipped MCMC")
@@ -360,7 +365,7 @@ def pop_cosmos_result_to_blast(
         pop_cosmos_map_results = {
             "transient": transient,
             "log_mass": log10M_formed,
-            "log_mass_remaining": log10M,
+            "log_mass_remaining": log10M.item(),
             "log_sfr": log10SFR.item(),
             "log_ssfr": log10sSFR.item(),
             "age": mw_age.item(),

@@ -1306,7 +1306,7 @@ class PopCosmosSEDFitting(TransientTaskRunner):
                     logsfr_tmin=sfh_r["logsfr_tmin"]
                 )
                 sfh_r["transient"] = transient
-                sfh_r["aperture"] = "global"
+                sfh_r["aperture"] = aperture[0]
 
                 if len(ps):
                     ps.update(**sfh_r)
@@ -1333,7 +1333,7 @@ class PopCosmosSEDFitting(TransientTaskRunner):
                     logsfr_tmin=sfh_r["logsfr_tmin"]
                 )
                 sfh_r["transient"] = transient
-                sfh_r["aperture"] = "global"
+                sfh_r["aperture"] = aperture[0]
 
                 if len(ps):
                     ps.update(**sfh_r)
@@ -1691,6 +1691,15 @@ def global_aperture_photometry(transient_name):
 )
 def global_host_sed_fitting(transient_name):
     GlobalHostSEDFitting(transient_name).run_process()
+
+
+@shared_task(
+    name="Global pop-cosmos SED Fitting",
+    time_limit=task_time_limit,
+    soft_time_limit=task_soft_time_limit,
+)
+def global_pop_cosmos_sed_fitting(transient_name):
+    PopCosmosSEDFitting(transient_name).run_process()
 
 
 @shared_task(
