@@ -1397,6 +1397,7 @@ def get_all_task_prerequisites(transient_name):
         'Global aperture photometry': GlobalAperturePhotometry_prerequisites,
         'Validate global photometry': ValidateGlobalPhotometry_prerequisites,
         'Global host SED inference': GlobalHostSEDFitting_prerequisites,
+        "Global host SED inference using pop-cosmos" : GlobalHostSEDFitting_prerequisites,
         'Crop transient images': CropTransientImages_prerequisites,
         'Generate thumbnail': GenerateThumbnail_prerequisites,
         'Generate thumbnail final': GenerateThumbnailFinal_prerequisites,
