@@ -32,10 +32,10 @@ else:
 pop_cosmos_params = {
     "prior_fname": f"{settings.POP_COSMOS_ROOT}/catalogueModelT25.pt",
     "massulator_fname": f"{settings.POP_COSMOS_ROOT}/stellar_mass_",
-    "photulator_fname": f"{settings.POP_COSMOS_ROOT}/photulator_models/Blast/model_4x128_alsing20_",
+    "photulator_fname": f"{settings.POP_COSMOS_ROOT}/photulator_models/model_4x128_alsing20_",
     "emline_s_fname": f"{settings.POP_COSMOS_ROOT}/emline_speculator_models",
-    "emline_b_fname": f"{settings.POP_COSMOS_ROOT}/emline_bandpass_models/Blast",
-    "speculator_fname": f"{settings.SPECULATOR_ROOT}/speculator_"
+    "emline_b_fname": f"{settings.POP_COSMOS_ROOT}/emline_bandpass_models",
+    "speculator_fname": f"{settings.POP_COSMOS_ROOT}/speculator_models/speculator_"
 }
 
 # mapping between Blast filter names (key) and pop-cosmos names (value)
