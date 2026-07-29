@@ -169,9 +169,11 @@ def init_speculator():
     model_UV.eval()
     model_optical = torch.load(pop_cosmos_params["speculator_fname"]+"4000_11000.pt", map_location=device, weights_only=False)
     model_optical.eval()
-    model_IR = torch.load(pop_cosmos_params["speculator_fname"]+"11000_30000.pt", map_location=device, weights_only=False)
-    model_IR.eval()
-    models = [model_UV, model_optical, model_IR]
+    model_NIR = torch.load(pop_cosmos_params["speculator_fname"]+"11000_30000.pt", map_location=device, weights_only=False)
+    model_NIR.eval()
+    model_FIR = torch.load(pop_cosmos_params["speculator_fname"]+"30000_300000.pt", map_location=device, weights_only=False)
+    model_FIR.eval()
+    models = [model_UV, model_optical, model_NIR, model_FIR]
     return models
 
 def init_emlines(filter_names):
