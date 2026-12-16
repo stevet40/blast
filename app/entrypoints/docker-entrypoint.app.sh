@@ -4,79 +4,43 @@ set -eo pipefail
 
 bash entrypoints/install_dustmaps_config.sh
 
-INIT_STARTED_DATA="${DATA_ROOT_DIR}/.initializing_data"
-INIT_STARTED_DB="${DATA_ROOT_DIR}/.initializing_db"
+# Create data folders on persistent volume and symlink to expected paths
+bash entrypoints/initialize_data_dirs.sh
 
-if [[ "${FORCE_INITIALIZATION}" == "true" ]]; then
-  rm -f "${INIT_STARTED_DATA}"
-  rm -f "${INIT_STARTED_DB}"
-fi
-
-# Migrations should be created manually by developers and committed with the source code repo.
-# Set the MAKE_MIGRATIONS env var to a non-empty string to create migration scripts
-# after changes are made to the Django ORM models.
-if [ -n "$MAKE_MIGRATIONS" ]; then
-  echo "Generating database migration scripts..."
-  python manage.py makemigrations --no-input
-  exit 0
-fi
-
-## Initialize astro data
-##
-
-if [[ -f "${INIT_STARTED_DATA}" ]]
-then
-  echo "Astro data is currently being initialized (\"${INIT_STARTED_DATA}\" exists)."
-  sleep 10
-  exit 1
-else
-  echo "\"${INIT_STARTED_DATA}\" not found. Running astro data initialization script..."
-  touch "${INIT_STARTED_DATA}"
-
-  # Create data folders on persistent volume and symlink to expected paths
-  bash entrypoints/initialize_data_dirs.sh
-  # Verify and download missing and invalid files
-  if [[ "${SKIP_INITIALIZATION}" != "true" ]]
-  then
-    python entrypoints/initialize_data.py
-  else
-    echo "Skipping data initialization."
-  fi
-
-  rm -f "${INIT_STARTED_DATA}"
-  echo "Data initialization complete."
-fi
-
-## Initialize Django database and static files
-##
 bash entrypoints/wait-for-it.sh ${DB_HOST}:${DB_PORT} --timeout=0
-
-if [[ -f "${INIT_STARTED_DB}" ]]
-then
-  echo "Django database and static files are currently being initialized (\"${INIT_STARTED_DB}\" exists)."
-  sleep 10
-  exit 1
-else
-  echo "\"${INIT_STARTED_DB}\" not found. Running database initialization script..."
-  touch "${INIT_STARTED_DB}"
-
-  python init_app.py
-
-  rm -f "${INIT_STARTED_DB}"
-  echo "Django database initialization complete."
-fi
 
 # If test mode, run tests and exit
 if [[ $TEST_MODE == 1 ]]; then
   set -e
-  coverage run manage.py test \
-    --exclude-tag=download \
-    host.tests api.tests users.tests \
-    -v 2
-  coverage report -i --omit=host/tests/*,host/migrations/*,app/*,host/urls.py,host/admin.py,host/apps.py,host/__init__.py,manage.py
-  coverage xml -i
+  # TODO: Restore the use of the "coverage" tool in a way that preserves the independent
+  #       database instances associated with each test run.
+  declare -a unit_tests=(
+    "users.tests"
+    "host.tests.test_aperture_construction"
+    "host.tests.test_cutouts"
+    "host.tests.test_ebv"
+    "host.tests.test_host_match"
+    "host.tests.test_models"
+    "host.tests.test_photometry"
+    "host.tests.test_processing"
+    "host.tests.test_sedfitting"
+    "host.tests.test_transient_name_server"
+    "host.tests.test_transient_rename"
+    "host.tests.test_utils"
+    "host.tests.test_views"
+    "api.tests.test_api.APITestDataset.test_dataset_get"
+    "api.tests.test_api.APITestDataset.test_dataset_get_missing"
+    "api.tests.test_api.APITestDataset.test_dataset_delete"
+    "api.tests.test_api.APITestDataset.test_dataset_delete_with_files"
+    "api.tests.test_api.APITestAlias.test_alias"
+  )
+  for unit_test in ${unit_tests[@]}; do
+    echo "Running \"${unit_test}\"..."
+    python manage.py test --exclude-tag=download "${unit_test}"
+  done
   exit 0
 fi
+
 
 # Start server
 if [[ $DEV_MODE == 1 ]]; then

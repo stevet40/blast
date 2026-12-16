@@ -4,11 +4,12 @@ from pathlib import Path
 ######################################################################
 # Blast application config
 #
-APP_VERSION = '1.13.1'
+APP_VERSION = '3.1.6'
 # Data paths
 DUSTMAPS_DATA_ROOT = os.environ.get("DUSTMAPS_DATA_ROOT", "/data/dustmaps")
 CUTOUT_ROOT = os.environ.get("CUTOUT_ROOT", "/data/cutout_cdn")
 SED_OUTPUT_ROOT = os.environ.get("SED_OUTPUT_ROOT", "/data/sed_output")
+SPECTRA_ROOT = os.environ.get("SPECTRA_ROOT", "/data/spectra")
 SBI_TRAINING_ROOT = os.environ.get("SBI_TRAINING_ROOT", "/data/sbi_training_sets")
 PROST_OUTPUT_ROOT = os.environ.get("PROST_OUTPUT_ROOT", "/tmp/prost_output")
 SBIPP_ROOT = os.environ.get("SBIPP_ROOT", "/data/sbipp")
@@ -19,13 +20,28 @@ TRANSMISSION_CURVES_ROOT = os.environ.get("TRANSMISSION_CURVES_ROOT", "/data/tra
 TNS_STAGING_ROOT = os.environ.get("TNS_STAGING_ROOT", "/data/tns_staging")
 # Email address for support requests
 SUPPORT_EMAIL = os.getenv('SUPPORT_EMAIL', "devnull@example.com")
+SERVICE_MONITOR_URL = os.getenv('SERVICE_MONITOR_URL', "")
+SERVICE_MONITOR_API_URL = os.getenv('SERVICE_MONITOR_API_URL', "")
 # Workflow task options
+SPARCL_WAIT_TIME_SEC = int(os.environ.get("SPARCL_WAIT_TIME_SEC", "2"))
 TNS_INGEST_TIMEOUT = int(os.environ.get("TNS_INGEST_TIMEOUT", "120"))
-QUERY_TIMEOUT = int(os.environ.get("QUERY_TIMEOUT", "60"))
+
+# TASK_LOCK_EXPIRATION_TIMES is a comma-separated list of timeout values in seconds, where each item in the list is a
+#   unique task lock name and the number of seconds, separated by a colon. Include the name "default" to set a default
+#   value. For example: "default:65,tns_query:30,ned_query:90" will use 30 sec and 90 sec for TNS and NED, but 65 sec
+#   for all other task locks.
+TASK_LOCK_EXPIRATION_TIMES = {name: int(value) for name, value in
+                              [item.split(':') for item in os.environ.get("TASK_LOCK_EXPIRATION_TIMES", "").split(',')
+                               if item]}
+# QUERY_RETRIES is the default limit on the number of times a remote service query will be retried until successful.
+QUERY_RETRIES = int(os.environ.get("QUERY_RETRIES", "10"))
 TNS_SIMULATE = os.environ.get("TNS_SIMULATE", "false").lower() in ["true", "t", "1"]
 CUTOUT_OVERWRITE = os.environ.get("CUTOUT_OVERWRITE", "False").lower() in ["true", "t", "1"]
 CUTOUT_DOWNLOAD_SLEEP_TIME = int(os.getenv("CUTOUT_DOWNLOAD_SLEEP_TIME", "0"))
 CUTOUT_DOWNLOAD_MAX_TRIES = int(os.getenv("CUTOUT_DOWNLOAD_MAX_TRIES", "1"))
+# FILTERS_CAN_FAIL is a list of filters whose image downloads are allowed to fail without
+# blocking the transient workflow. Example value: "WISE_W1,WISE_W2,WISE_W3,WISE_W4"
+FILTERS_CAN_FAIL = os.getenv("FILTERS_CAN_FAIL", "").split(',')
 # Set JOB_SCRATCH_MAX_SIZE to 0 to determine scratch volume capacity using os.statvfs
 JOB_SCRATCH_MAX_SIZE = int(float(os.getenv('JOB_SCRATCH_MAX_SIZE', str(20 * 1024**3))))  # 20 GiB
 JOB_SCRATCH_FREE_SPACE = int(float(os.getenv('JOB_SCRATCH_FREE_SPACE', str(5 * 1024**3))))  # 5 GiB
@@ -46,6 +62,9 @@ USAGE_METRICS_IGNORE_REQUESTS = [
         'method': 'GET',
     },
 ]
+# API token used to access the MAST Cutouts API, one of the Barbara A. Mikulski Archive for Space Telescopes’ (MAST)
+# web service APIs. See https://cutouts.mast.stsci.edu/docs/ for docs.
+MAST_API_TOKEN = os.getenv('MAST_API_TOKEN', '')
 
 ######################################################################
 # Django apps and middlewares
@@ -69,6 +88,7 @@ INSTALLED_APPS = [
     "django_filters",
     'django_celery_results',  # TODO: This can be removed if using Redis as Celery backend
     "latexify",
+    "drf_spectacular",
 ]
 
 MIDDLEWARE = [
@@ -98,8 +118,8 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = "/static/"
 STATIC_ROOT = os.path.join(os.path.dirname(BASE_DIR), "app/static/")
-MEDIA_URL = "/cutouts/"
-MEDIA_ROOT = os.path.join(os.path.dirname(BASE_DIR), "data")
+# MEDIA_URL = "/cutouts/"
+# MEDIA_ROOT = os.path.join(os.path.dirname(BASE_DIR), "data")
 
 ######################################################################
 # Logging config
@@ -159,10 +179,16 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Webserver config
 #
 WSGI_APPLICATION = "app.wsgi.application"
-HOSTNAMES = os.environ.get("DJANGO_HOSTNAMES", "localhost").split(",")
+HOSTNAMES = os.getenv("DJANGO_HOSTNAMES", "localhost").split(",")
+WEB_SERVER_PORT = os.getenv("WEB_SERVER_PORT", "4000")
+WEB_APP_PORT = os.getenv("WEB_APP_PORT", "8000")
 ALLOWED_HOSTS = ["*"]
 CORS_ORIGIN_WHITELIST = ["*"]
-CSRF_TRUSTED_ORIGINS = ["http://localhost", "http://localhost:8000", "http://localhost:4000"]
+CSRF_TRUSTED_ORIGINS = [
+    "http://localhost",
+    f"http://localhost:{WEB_SERVER_PORT}",
+    f"http://localhost:{WEB_APP_PORT}"
+]
 for hostname in HOSTNAMES:
     CSRF_TRUSTED_ORIGINS.append(f"""https://{hostname}""")
 CSRF_COOKIE_SECURE = True
@@ -227,11 +253,34 @@ CELERYD_REDIRECT_STDOUTS_LEVEL = "INFO"
 # Django Rest Framework config
 #
 INSTALLED_APPS.append('rest_framework')
+INSTALLED_APPS.append('rest_framework.authtoken')
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         f'rest_framework.permissions.{os.environ.get("API_AUTHENTICATION")}',
     ],
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.LimitOffsetPagination',
+    'PAGE_SIZE': 100,
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.TokenAuthentication',
+        'rest_framework.authentication.BasicAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ],
+}
+
+######################################################################
+# DRF Spectacular Config
+#
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Blast API',
+    'DESCRIPTION': 'API Schema view for the Blast Transient Catalog',
+    'VERSION': '2.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    "SWAGGER_UI_SETTINGS": {
+        # Expand response/request model schemas to this depth
+        "defaultModelExpandDepth": 3,
+    },
 }
 
 ######################################################################
@@ -251,7 +300,7 @@ OIDC_OP_JWKS_ENDPOINT = os.environ.get('OIDC_OP_JWKS_ENDPOINT', '')
 OIDC_OP_LOGOUT_URL_METHOD = "app.auth_backend.execute_logout"
 # OIDC_USERNAME_ALGO = 'app_base.auth_backends.generate_username'
 LOGIN_URL = '/oidc/authenticate'
-LOGIN_REDIRECT_URL = "/add"
+LOGIN_REDIRECT_URL = "/accounts/login"
 LOGOUT_REDIRECT_URL = os.environ.get('OIDC_OP_LOGOUT_ENDPOINT', '/')
 # ALLOW_LOGOUT_GET_METHOD tells mozilla-django-oidc that the front end can logout with a GET
 # which allows the front end to use location.href to /auth/logout to logout.
@@ -270,7 +319,7 @@ LOGGING['loggers']['mozilla_django_oidc'] = {
 ######################################################################
 # Django Silk profiler
 #
-SILKY_PYTHON_PROFILER = os.environ.get("SILKY_PYTHON_PROFILER", "false").lower() == "true"
-SILKY_INTERCEPT_PERCENT = int(os.environ.get("SILKY_INTERCEPT_PERCENT", "0"))
-INSTALLED_APPS.append('silk')
-MIDDLEWARE.append('silk.middleware.SilkyMiddleware')
+# SILKY_PYTHON_PROFILER = os.environ.get("SILKY_PYTHON_PROFILER", "false").lower() == "true"
+# SILKY_INTERCEPT_PERCENT = int(os.environ.get("SILKY_INTERCEPT_PERCENT", "0"))
+# INSTALLED_APPS.append('silk')
+# MIDDLEWARE.append('silk.middleware.SilkyMiddleware')

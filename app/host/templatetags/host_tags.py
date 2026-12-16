@@ -10,6 +10,16 @@ def app_version(prefix):
     return f'''{prefix}{settings.APP_VERSION}'''
 
 
+@register.simple_tag(name="service_monitor_url")
+def service_monitor_url():
+    return settings.SERVICE_MONITOR_URL or ""
+
+
 @register.simple_tag(name="support_email")
 def support_email():
     return settings.SUPPORT_EMAIL
+
+
+@register.filter
+def get_item(dictionary, key):
+    return dictionary.get(key)
